@@ -9,12 +9,14 @@ const server = http.createServer((req, res) => {
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
     const url = new URL(req.url, 'http://localhost');
+    const received = Buffer.concat(chunks).toString('utf8');
+    if (req.method === 'POST') console.log('Received POST:', received);
     const body = JSON.stringify({
       method: req.method,
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),
       headers: req.headers,
-      body: Buffer.concat(chunks).toString('utf8'),
+      body: received,
     }, null, 2);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(body);

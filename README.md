@@ -56,8 +56,9 @@ cd gateway-facade
 cf push                      # manifest.yml: java buildpack, JRE 17, 1G, ECHO_URI env
 cd ..
 
-# 3. Allow gateway -> echo-server container-to-container traffic
-cf add-network-policy gateway-facade echo-server --port 8080 --protocol tcp
+# 3. Allow gateway -> echo-server container-to-container traffic (required: echo-server only has the internal route)
+cf add-network-policy gateway-facade echo-server --protocol tcp --port 8080
+cf network-policies      # expect: gateway-facade   echo-server   tcp   8080   <org>   <space>
 
 # 4. Verify
 curl -s -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'hello'                 # 200, echoed JSON
@@ -131,3 +132,20 @@ MIT, see [LICENSE](LICENSE).
 | set but empty | blocks nothing; logs a `WARN` at startup |
 
 Matching is a case-sensitive `contains` on the request body. At startup the filter logs only the **count** of configured strings, never their values, and the 403 body never echoes the matched string: `{"blocked": true, "reason": "blocked content detected"}`. Change the list with `cf set-env gateway-facade BLOCKED_STRINGS '...'` followed by `cf restart gateway-facade`.
+
+## Deployed configuration (homelab CF, org/space `hermes`)
+
+- Gateway route: `https://gateway-facade.homelab1.fynesy.com` (apps domain `homelab1.fynesy.com`)
+- echo-server: internal route `echo-server.apps.internal` only, listens on port 8080 on CF
+- Network policy: `gateway-facade -> echo-server tcp 8080`
+
+| Env var (gateway-facade) | Value | Purpose |
+|---|---|---|
+| `ECHO_URI` | `http://echo-server.apps.internal:8080` | Backend the `echo` route proxies to |
+| `BLOCKED_STRINGS` | `rogue message,drop table` | Comma-separated strings the `RogueMessage` filter blocks |
+| `LOGGING_LEVEL_REACTOR_NETTY` | `DEBUG` | Debug logging for Reactor Netty (the gateway's HTTP server/client) |
+| `LOGGING_LEVEL_ORG_APACHE_CATALINA` | `DEBUG` | Tomcat logger; no effect here because the gateway runs on Netty, kept for parity |
+
+All four are in `gateway-facade/manifest.yml`. Vars set with `cf set-env` and not listed in the manifest are also kept by a later `cf push`.
+
+The echo-server logs every incoming POST body to stdout (`Received POST: ...`), so `cf logs echo-server --recent` shows requests forwarded by the gateway.
