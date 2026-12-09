@@ -1,6 +1,6 @@
 'use strict';
 // Sends one clean and one "rogue message" POST through the gateway.
-// Usage: GATEWAY_URL=https://gateway-facade.<apps-domain> node demo.js
+// Usage: GATEWAY_URL=https://gateway-facade.homelab1.fynesy.com node demo.js
 const base = (process.env.GATEWAY_URL || 'http://localhost:8080').replace(/\/$/, '');
 const url = `${base}/echo/`;
 

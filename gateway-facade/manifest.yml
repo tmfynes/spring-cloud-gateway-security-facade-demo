@@ -11,4 +11,4 @@ applications:
       JBP_CONFIG_SPRING_AUTO_RECONFIGURATION: '{ enabled: false }'
       ECHO_URI: http://echo-server.apps.internal:8080
     routes:
-      - route: gateway-facade.apps.example.com   # <- replace with a route on your apps domain
+      - route: gateway-facade.homelab1.fynesy.com
