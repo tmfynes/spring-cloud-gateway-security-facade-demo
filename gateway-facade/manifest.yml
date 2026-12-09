@@ -10,5 +10,7 @@ applications:
       JBP_CONFIG_OPEN_JDK_JRE: '{ jre: { version: 17.+ } }'
       JBP_CONFIG_SPRING_AUTO_RECONFIGURATION: '{ enabled: false }'
       ECHO_URI: http://echo-server.apps.internal:8080
+    health-check-type: http
+    health-check-http-endpoint: /actuator/health/liveness
     routes:
       - route: gateway-facade.homelab1.fynesy.com

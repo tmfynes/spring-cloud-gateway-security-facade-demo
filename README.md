@@ -62,6 +62,11 @@ cf add-network-policy gateway-facade echo-server --port 8080 --protocol tcp
 # 4. Verify
 curl -s -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'hello'                 # 200, echoed JSON
 curl -s -i -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'a rogue message'    # 403 {"blocked": true, ...}
+
+# Health of the gateway itself (Spring Boot Actuator; served by the gateway, not routed to echo-server)
+curl -s -i https://gateway-facade.homelab1.fynesy.com/actuator/health                       # 200 {"status":"UP"}
+curl -s https://gateway-facade.homelab1.fynesy.com/actuator/health/liveness                 # 200 {"status":"UP"}
+curl -s https://gateway-facade.homelab1.fynesy.com/actuator/health/readiness                # 200 {"status":"UP"}
 ```
 
 `manifest.yml` uses `java_buildpack_offline`; switch to `java_buildpack` if your foundation only has the online one. On CF the echo server's container port is 8080 (the platform sets `$PORT`), hence `ECHO_URI=http://echo-server.apps.internal:8080`.
@@ -76,6 +81,7 @@ On foundations with the Tanzu marketplace tile, `cf create-service p.gateway <pl
 2. **Describe the zero-day**: pretend the payload `rogue message` exploits it; the fix will take days.
 3. **Show the filter** (`RogueMessageFilter.java`) and the one-line YAML (`- RogueMessage`).
 4. **Push the facade**: `./mvnw -q clean package && cf push`, then `cf add-network-policy ...`.
+   **Health check**: `curl -s https://gateway-facade.homelab1.fynesy.com/actuator/health` -> `{"status":"UP"}` (CF itself probes `/actuator/health/liveness`, see `health-check-type: http` in the gateway manifest).
 5. **Run the client**: `GATEWAY_URL=https://gateway-facade.homelab1.fynesy.com node demo-client/demo.js` – expect `200` for the clean request and `403` for the rogue one (exit code 0).
 6. **Takeaway**: `git diff` on `echo-server/` is empty – protection added post-build, zero changes to the microservice.
 7. Slides: open `slides/index.html` (reveal.js from CDN); the one-pager is `slides/architecture-one-pager.html`.

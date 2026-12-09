@@ -16,3 +16,14 @@ spring:
               filters:
                 - StripPrefix=1
                 - RogueMessage      # <- the custom filter: the whole "WAF rule" is this one line
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info          # only health (and info) are exposed; /actuator/** is served by this app, not routed to echo-server
+  endpoint:
+    health:
+      probes:
+        enabled: true                 # adds /actuator/health/liveness and /actuator/health/readiness
+      show-details: never
