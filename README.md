@@ -143,8 +143,8 @@ Matching is a case-sensitive `contains` on the request body. At startup the filt
 |---|---|---|
 | `ECHO_URI` | `http://echo-server.apps.internal:8080` | Backend the `echo` route proxies to |
 | `BLOCKED_STRINGS` | `rogue message,drop table` | Comma-separated strings the `RogueMessage` filter blocks |
-| `LOGGING_LEVEL_REACTOR_NETTY` | `DEBUG` | Debug logging for Reactor Netty (the gateway's HTTP server/client) |
-| `LOGGING_LEVEL_ORG_APACHE_CATALINA` | `DEBUG` | Tomcat logger; no effect here because the gateway runs on Netty, kept for parity |
+| `LOGGING_LEVEL_REACTOR_NETTY` | `INFO` | Reactor Netty (the gateway's HTTP server/client) log level; flip to `DEBUG` when needed |
+| `LOGGING_LEVEL_ORG_APACHE_CATALINA` | `INFO` | Tomcat logger; no effect here because the gateway runs on Netty, kept as a knob (flip to `DEBUG` if needed) |
 
 All four are in `gateway-facade/manifest.yml`. Vars set with `cf set-env` and not listed in the manifest are also kept by a later `cf push`.
 

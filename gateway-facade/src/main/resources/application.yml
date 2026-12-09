@@ -33,4 +33,4 @@ management:
 
 logging:
   level:
-    root: INFO                        # default level; env overrides like LOGGING_LEVEL_REACTOR_NETTY=DEBUG still apply on top
+    root: INFO                        # default level for everything; per-logger env overrides (LOGGING_LEVEL_*) still apply on top

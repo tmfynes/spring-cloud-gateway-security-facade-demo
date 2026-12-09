@@ -11,8 +11,8 @@ applications:
       JBP_CONFIG_SPRING_AUTO_RECONFIGURATION: '{ enabled: false }'
       ECHO_URI: http://echo-server.apps.internal:8080
       BLOCKED_STRINGS: rogue message,drop table
-      LOGGING_LEVEL_REACTOR_NETTY: DEBUG      # Reactor Netty debug logging (the gateway runs on Netty)
-      LOGGING_LEVEL_ORG_APACHE_CATALINA: DEBUG  # Tomcat logger; no effect on this Netty-based gateway, kept for parity
+      LOGGING_LEVEL_REACTOR_NETTY: INFO       # knob: flip to DEBUG for Reactor Netty debug logging (the gateway runs on Netty)
+      LOGGING_LEVEL_ORG_APACHE_CATALINA: INFO   # knob: flip to DEBUG if needed; Tomcat logger, no effect on this Netty-based gateway
     health-check-type: http
     health-check-http-endpoint: /actuator/health/liveness
     routes:
