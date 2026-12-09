@@ -59,7 +59,7 @@ body{background:var(--bg)}
 </div>
 <pre style="font-size:.7em"><code class="language-text" data-trim>
 /echo/**  ->  [ RogueMessage ]  ->  StripPrefix=1  ->  http://echo-server.apps.internal:8080/**
-  body contains "rogue message"?  yes -> 403 {"blocked": true, "reason": "rogue message detected"}
+  body contains "rogue message"?  yes -> 403 {"blocked": true, "reason": "blocked content detected"}
                                    no -> forward, body intact
 </code></pre></section>
 
@@ -113,10 +113,17 @@ body{background:var(--bg)}
 <pre><code class="language-java" data-trim>@Component
 public class RogueMessageFilter extends AbstractGatewayFilterFactory&lt;Object&gt; {
 
-    private static final String SIGNATURE = &quot;rogue message&quot;;
-    private static final String BLOCKED = &quot;{\&quot;blocked\&quot;: true, \&quot;reason\&quot;: \&quot;rogue message detected\&quot;}&quot;;
+    private static final String BLOCKED = &quot;{\&quot;blocked\&quot;: true, \&quot;reason\&quot;: \&quot;blocked content detected\&quot;}&quot;;
 
-    public RogueMessageFilter() { super(Object.class); }
+    private final List&lt;String&gt; blockedStrings;   // parsed once at startup
+
+    public RogueMessageFilter(@Value(&quot;${facade.blocked-strings:rogue message}&quot;) String configured) {
+        super(Object.class);
+        this.blockedStrings = Arrays.stream(configured.split(&quot;,&quot;))
+            .map(String::trim).filter(s -&gt; !s.isEmpty()).toList();
+        if (blockedStrings.isEmpty()) log.warn(&quot;RogueMessage filter: 0 blocked strings configured - nothing will be blocked&quot;);
+        else log.info(&quot;RogueMessage filter: {} blocked string(s) configured&quot;, blockedStrings.size());
+    }
 
     @Override
     public String name() { return &quot;RogueMessage&quot;; }
@@ -126,20 +133,18 @@ public class RogueMessageFilter extends AbstractGatewayFilterFactory&lt;Object&g
         return (exchange, chain) -&gt; DataBufferUtils.join(exchange.getRequest().getBody())
             .map(buf -&gt; { byte[] b = new byte[buf.readableByteCount()]; buf.read(b); DataBufferUtils.release(buf); return b; })
             .defaultIfEmpty(new byte[0])
-            .flatMap(bytes -&gt; new String(bytes, StandardCharsets.UTF_8).contains(SIGNATURE)
+            .flatMap(bytes -&gt; isBlocked(new String(bytes, StandardCharsets.UTF_8))
                 ? block(exchange)
                 : chain.filter(exchange.mutate().request(replay(exchange, bytes)).build()));   // forward, body intact
     }
 
-    private Mono&lt;Void&gt; block(ServerWebExchange exchange) {
-        exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        var body = exchange.getResponse().bufferFactory().wrap(BLOCKED.getBytes(StandardCharsets.UTF_8));
-        return exchange.getResponse().writeWith(Mono.just(body));
+    private boolean isBlocked(String body) {
+        return blockedStrings.stream().anyMatch(body::contains);   // case-sensitive
     }
+    // block(): 403 + JSON {&quot;blocked&quot;: true, &quot;reason&quot;: &quot;blocked content detected&quot;}
     // replay(): re-wraps the buffered bytes so the backend still receives the body
 }</code></pre>
-<p class="mut" style="font-size:.5em">Wired in YAML with <code>- RogueMessage</code> under the route's <code>filters</code>.</p></section>
+<p class="mut" style="font-size:.5em">Wired in YAML with <code>- RogueMessage</code> under the route's <code>filters</code>. The blocked strings come from the env var <code>BLOCKED_STRINGS</code> (comma-separated), bound to <code>facade.blocked-strings</code>.</p></section>
 
 <section><h2>Demo flow</h2>
 <ol style="font-size:.85em">

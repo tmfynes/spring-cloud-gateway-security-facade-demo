@@ -1,6 +1,6 @@
 # Spring Cloud Gateway as a Security Facade (demo)
 
-Protect a live microservice **without touching it**. A Node.js `echo-server` stays completely untouched; a Spring Cloud Gateway app (`gateway-facade`) sits in front of it and a ~20-line custom filter (`RogueMessage`) returns `403` for any request body containing the literal string `rogue message`. Think of it as a **per-microservice WAF** added after the build, tailored to one threat signature on one route.
+Protect a live microservice **without touching it**. A Node.js `echo-server` stays completely untouched; a Spring Cloud Gateway app (`gateway-facade`) sits in front of it and a ~20-line custom filter (`RogueMessage`) returns `403` for any request body containing one of the configured blocked strings (env var `BLOCKED_STRINGS`, comma-separated; default `rogue message`). Think of it as a **per-microservice WAF** added after the build, tailored to one threat signature on one route.
 
 ## Architecture
 
@@ -61,7 +61,8 @@ cf add-network-policy gateway-facade echo-server --port 8080 --protocol tcp
 
 # 4. Verify
 curl -s -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'hello'                 # 200, echoed JSON
-curl -s -i -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'a rogue message'    # 403 {"blocked": true, ...}
+curl -s -i -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'a rogue message'    # 403 {"blocked": true, "reason": "blocked content detected"}
+curl -s -i -X POST https://gateway-facade.homelab1.fynesy.com/echo/ -d 'drop table users'     # 403 (second configured string)
 
 # Health of the gateway itself (Spring Boot Actuator; served by the gateway, not routed to echo-server)
 curl -s -i https://gateway-facade.homelab1.fynesy.com/actuator/health                       # 200 {"status":"UP"}
@@ -82,7 +83,7 @@ On foundations with the Tanzu marketplace tile, `cf create-service p.gateway <pl
 3. **Show the filter** (`RogueMessageFilter.java`) and the one-line YAML (`- RogueMessage`).
 4. **Push the facade**: `./mvnw -q clean package && cf push`, then `cf add-network-policy ...`.
    **Health check**: `curl -s https://gateway-facade.homelab1.fynesy.com/actuator/health` -> `{"status":"UP"}` (CF itself probes `/actuator/health/liveness`, see `health-check-type: http` in the gateway manifest).
-5. **Run the client**: `GATEWAY_URL=https://gateway-facade.homelab1.fynesy.com node demo-client/demo.js` – expect `200` for the clean request and `403` for the rogue one (exit code 0).
+5. **Run the client**: `GATEWAY_URL=https://gateway-facade.homelab1.fynesy.com node demo-client/demo.js` – expect `200` for the clean request, `403` for the rogue one and `403` for the `drop table` one (exit code 0).
 6. **Takeaway**: `git diff` on `echo-server/` is empty – protection added post-build, zero changes to the microservice.
 7. Slides: open `slides/index.html` (reveal.js from CDN); the one-pager is `slides/architecture-one-pager.html`.
 
@@ -100,7 +101,7 @@ ECHO_URI=http://localhost:8081 java -jar target/gateway-facade.jar
 GATEWAY_URL=http://localhost:8080 node demo-client/demo.js
 ```
 
-Tests only: `cd gateway-facade && ./mvnw -q verify` (WebTestClient: clean -> 200 with body intact, rogue -> 403 JSON, empty body -> forwarded).
+Tests only: `cd gateway-facade && ./mvnw -q verify` (WebTestClient: clean -> 200 with body intact, rogue -> 403 JSON, empty body -> forwarded; multiple configured strings; empty `BLOCKED_STRINGS` blocks nothing; health endpoints).
 
 ## Cleanup
 
@@ -117,3 +118,16 @@ Literal string matching is a stop-gap that buys time, not a fix: still patch the
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Blocked strings (`BLOCKED_STRINGS`)
+
+`RogueMessageFilter` reads the comma-separated env var `BLOCKED_STRINGS` once at startup, via the property `facade.blocked-strings: ${BLOCKED_STRINGS:rogue message}` in `application.yml`.
+
+| `BLOCKED_STRINGS` | Behaviour |
+|---|---|
+| not set | defaults to `rogue message` |
+| `rogue message,drop table` (gateway manifest) | blocks bodies containing either string |
+| ` rogue message , drop table ` | whitespace around entries is trimmed |
+| set but empty | blocks nothing; logs a `WARN` at startup |
+
+Matching is a case-sensitive `contains` on the request body. At startup the filter logs only the **count** of configured strings, never their values, and the 403 body never echoes the matched string: `{"blocked": true, "reason": "blocked content detected"}`. Change the list with `cf set-env gateway-facade BLOCKED_STRINGS '...'` followed by `cf restart gateway-facade`.

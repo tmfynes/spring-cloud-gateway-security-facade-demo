@@ -10,7 +10,7 @@
 document.getElementById('run').onclick = async () => {
   const out = document.getElementById('out'); out.textContent = '';
   const url = document.getElementById('gw').value.replace(/\/$/, '') + '/echo/';
-  for (const [label, body, want] of [['clean', 'hello from a well-behaved client', 200], ['rogue', 'payload with a rogue message inside', 403]]) {
+  for (const [label, body, want] of [['clean', 'hello from a well-behaved client', 200], ['rogue', 'payload with a rogue message inside', 403], ['drop table', 'payload with a drop table inside', 403]]) {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body });
       out.textContent += `[${label}] status ${r.status} (expected ${want}) ${r.status === want ? 'OK' : 'MISMATCH'}\n${(await r.text()).slice(0, 200)}\n\n`;

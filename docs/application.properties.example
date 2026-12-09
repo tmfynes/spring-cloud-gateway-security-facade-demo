@@ -10,3 +10,6 @@ spring.cloud.gateway.server.webflux.routes[0].filters[1]=RogueMessage
 management.endpoints.web.exposure.include=health,info
 management.endpoint.health.probes.enabled=true
 management.endpoint.health.show-details=never
+
+# Blocked strings (comma-separated env var BLOCKED_STRINGS; default "rogue message")
+facade.blocked-strings=${BLOCKED_STRINGS:rogue message}

@@ -57,7 +57,7 @@ class RogueMessageFilterTest {
             .expectStatus().isForbidden()
             .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
             .expectBody().jsonPath("$.blocked").isEqualTo(true)
-            .jsonPath("$.reason").isEqualTo("rogue message detected");
+            .jsonPath("$.reason").isEqualTo("blocked content detected");
     }
 
     @Test

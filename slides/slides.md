@@ -21,7 +21,7 @@ Client -> CF GoRouter -> **gateway-facade** (Spring Cloud Gateway + `RogueMessag
 -> internal route `echo-server.apps.internal` (network policy :8080) -> **echo-server** (untouched)
 
     /echo/** -> [RogueMessage] -> StripPrefix=1 -> http://echo-server.apps.internal:8080/**
-    body contains "rogue message"?  yes -> 403 {"blocked": true, "reason": "rogue message detected"}
+    body contains "rogue message"?  yes -> 403 {"blocked": true, "reason": "blocked content detected"}
                                      no -> forward, body intact
 
 ---

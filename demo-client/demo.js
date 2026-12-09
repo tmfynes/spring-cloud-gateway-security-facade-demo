@@ -1,5 +1,5 @@
 'use strict';
-// Sends one clean and one "rogue message" POST through the gateway.
+// Sends one clean POST and two POSTs containing configured blocked strings ("rogue message", "drop table").
 // Usage: GATEWAY_URL=https://gateway-facade.homelab1.fynesy.com node demo.js
 const base = (process.env.GATEWAY_URL || 'http://localhost:8080').replace(/\/$/, '');
 const url = `${base}/echo/`;
@@ -15,6 +15,8 @@ async function send(label, body, expected) {
 (async () => {
   const a = await send('clean', 'hello from a well-behaved client', 200);
   const b = await send('rogue', 'payload with a rogue message inside', 403);
-  console.log(`\nResult: ${a && b ? 'PASS - clean 200, rogue 403' : 'FAIL'}`);
-  process.exit(a && b ? 0 : 1);
+  const c = await send('drop table', 'payload with a drop table inside', 403);
+  const pass = a && b && c;
+  console.log(`\nResult: ${pass ? 'PASS - clean 200, rogue 403, drop table 403' : 'FAIL'}`);
+  process.exit(pass ? 0 : 1);
 })().catch((e) => { console.error('Request failed:', e.message); process.exit(2); });

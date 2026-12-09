@@ -1,7 +1,12 @@
 package com.example.facade;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.core.io.buffer.DataBufferUtils;
@@ -14,14 +19,22 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Usable in YAML as "- RogueMessage". Blocks request bodies containing the literal "rogue message". */
+/** Usable in YAML as "- RogueMessage". Blocks bodies containing any string from BLOCKED_STRINGS (comma-separated). */
 @Component
 public class RogueMessageFilter extends AbstractGatewayFilterFactory<Object> {
 
-    private static final String SIGNATURE = "rogue message";
-    private static final String BLOCKED = "{\"blocked\": true, \"reason\": \"rogue message detected\"}";
+    private static final Logger log = LoggerFactory.getLogger(RogueMessageFilter.class);
+    private static final String BLOCKED = "{\"blocked\": true, \"reason\": \"blocked content detected\"}";
 
-    public RogueMessageFilter() { super(Object.class); }
+    private final List<String> blockedStrings;   // parsed once at startup
+
+    public RogueMessageFilter(@Value("${facade.blocked-strings:rogue message}") String configured) {
+        super(Object.class);
+        this.blockedStrings = Arrays.stream(configured.split(","))
+            .map(String::trim).filter(s -> !s.isEmpty()).toList();
+        if (blockedStrings.isEmpty()) log.warn("RogueMessage filter: 0 blocked strings configured - nothing will be blocked");
+        else log.info("RogueMessage filter: {} blocked string(s) configured", blockedStrings.size());
+    }
 
     @Override
     public String name() { return "RogueMessage"; }
@@ -31,9 +44,13 @@ public class RogueMessageFilter extends AbstractGatewayFilterFactory<Object> {
         return (exchange, chain) -> DataBufferUtils.join(exchange.getRequest().getBody())
             .map(buf -> { byte[] b = new byte[buf.readableByteCount()]; buf.read(b); DataBufferUtils.release(buf); return b; })
             .defaultIfEmpty(new byte[0])
-            .flatMap(bytes -> new String(bytes, StandardCharsets.UTF_8).contains(SIGNATURE)
+            .flatMap(bytes -> isBlocked(new String(bytes, StandardCharsets.UTF_8))
                 ? block(exchange)
                 : chain.filter(exchange.mutate().request(replay(exchange, bytes)).build()));   // forward, body intact
+    }
+
+    private boolean isBlocked(String body) {
+        return blockedStrings.stream().anyMatch(body::contains);   // case-sensitive
     }
 
     private Mono<Void> block(ServerWebExchange exchange) {
