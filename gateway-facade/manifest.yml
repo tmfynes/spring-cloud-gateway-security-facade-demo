@@ -1,0 +1,14 @@
+---
+applications:
+  - name: gateway-facade
+    path: target/gateway-facade.jar
+    memory: 1G
+    instances: 1
+    buildpacks:
+      - java_buildpack_offline   # use java_buildpack if your foundation has the online buildpack
+    env:
+      JBP_CONFIG_OPEN_JDK_JRE: '{ jre: { version: 17.+ } }'
+      JBP_CONFIG_SPRING_AUTO_RECONFIGURATION: '{ enabled: false }'
+      ECHO_URI: http://echo-server.apps.internal:8080
+    routes:
+      - route: gateway-facade.apps.example.com   # <- replace with a route on your apps domain

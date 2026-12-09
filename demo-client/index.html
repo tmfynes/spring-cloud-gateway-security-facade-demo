@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Gateway demo client</title>
+<style>body{font:16px system-ui;margin:2rem;max-width:760px}input{width:100%;padding:.4rem}pre{background:#111;color:#9f9;padding:1rem;white-space:pre-wrap}</style></head>
+<body>
+<h1>Security facade demo client</h1>
+<label>Gateway URL <input id="gw" value="http://localhost:8080"></label>
+<p><button id="run">Send clean + rogue requests</button></p>
+<pre id="out">Press the button. (The gateway must allow CORS from this origin, or serve this page via a local static server on the same host.)</pre>
+<script>
+document.getElementById('run').onclick = async () => {
+  const out = document.getElementById('out'); out.textContent = '';
+  const url = document.getElementById('gw').value.replace(/\/$/, '') + '/echo/';
+  for (const [label, body, want] of [['clean', 'hello from a well-behaved client', 200], ['rogue', 'payload with a rogue message inside', 403]]) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body });
+      out.textContent += `[${label}] status ${r.status} (expected ${want}) ${r.status === want ? 'OK' : 'MISMATCH'}\n${(await r.text()).slice(0, 200)}\n\n`;
+    } catch (e) { out.textContent += `[${label}] failed: ${e.message}\n\n`; }
+  }
+};
+</script></body></html>

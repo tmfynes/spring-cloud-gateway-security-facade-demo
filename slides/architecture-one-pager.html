@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security facade: a per-microservice WAF</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/theme/black.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/monokai.css">
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--line:#334155;--fg:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
+.reveal{font-family:"Inter","Segoe UI",system-ui,sans-serif;color:var(--fg)}
+.reveal h1,.reveal h2,.reveal h3{color:#fff;text-transform:none;font-weight:700;letter-spacing:-.01em}
+.reveal h2{font-size:1.5em}
+.reveal section{text-align:left}
+.reveal ul{display:block}.reveal li{margin:.35em 0}
+.reveal a{color:var(--acc)}
+.reveal pre{width:100%;box-shadow:none;font-size:.55em}
+.reveal pre code{max-height:none;border-radius:8px;background:#0b1220;padding:.8em 1em}
+.accent{color:var(--acc)}.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+.row{display:flex;gap:1em;align-items:stretch}
+.box{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:.5em .8em;font-size:.8em}
+.box.gw{border-color:var(--acc)}.box.app{border-color:var(--ok)}.box.ext{border-color:var(--mut)}
+.arrow{align-self:center;color:var(--mut);font-size:.9em}
+table.cmp{border-collapse:collapse;font-size:.55em;width:100%}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:.35em .6em;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}
+
+.reveal .slides{background:var(--bg)}
+body{background:var(--bg)}
+</style></head>
+<body><div class="reveal"><div class="slides">
+
+<section class="onepager">
+<style>
+.onepager h2{font-size:1.5em;margin:0 0 .15em}
+.onepager .sub{font-size:.8em;color:var(--mut);margin-bottom:.5em}
+.onepager .layers{display:flex;align-items:stretch;gap:.5em;margin-bottom:.8em}
+.onepager .layer{flex:1;border-radius:10px;padding:.5em .7em;font-size:.78em;background:var(--panel);border:2px solid var(--line)}
+.onepager .layer b{display:block;font-size:1.15em;margin-bottom:.15em}
+.onepager .layer.ext{border-color:var(--mut)}
+.onepager .layer.gw{border-color:var(--acc);flex:1.5;background:#0c2a3d}
+.onepager .layer.app{border-color:var(--ok);background:#0d2b24}
+.onepager .layer code{background:#0b1220;padding:0 .3em;border-radius:4px;color:var(--warn)}
+.onepager .arr{align-self:center;color:var(--acc);font-size:1em}
+.onepager .tag{display:inline-block;font-size:.8em;padding:0 .4em;border-radius:4px;margin-top:.2em;background:#0b1220}
+.onepager .gain{display:flex;gap:.5em;margin-bottom:.6em}
+.onepager .gain div{flex:1;background:#102a22;border-left:4px solid var(--ok);padding:.4em .7em;font-size:.74em;border-radius:4px}
+.onepager .gain div b{color:var(--ok);display:block;font-size:1.1em}
+.onepager table.cmp{font-size:.7em}
+.onepager table.cmp td.win{background:#0d2b24}
+</style>
+<h2>A per-microservice WAF you add <span class="accent">after</span> the build</h2>
+<div class="sub">Injecting a safety layer in front of a live app is a web application firewall scoped to <em>one</em> microservice, tailored to specific threat or attack-vector types.</div>
+
+<div class="layers">
+  <div class="layer ext"><b>1 &middot; External client</b>Browser, partner API, attacker<br><span class="tag bad">POST ... "rogue message"</span></div>
+  <div class="arr">&#9654;</div>
+  <div class="layer gw"><b>2 &middot; Spring Cloud Gateway facade</b>Route <code>Path=/echo/**</code> &rarr; <code>StripPrefix=1</code> &rarr; <code>RogueMessage</code><br>Buffers body, matches the signature, returns <span class="bad">403 JSON</span> or forwards intact</div>
+  <div class="arr">&#9654;</div>
+  <div class="layer app"><b>3 &middot; echo-server (untouched)</b>Same code, same image,<br>internal route <code>echo-server.apps.internal</code><br><span class="tag ok">0 lines changed</span></div>
+</div>
+
+<div class="gain">
+  <div><b>Zero changes to the microservice</b>No source, rebuild or redeploy of the vulnerable app</div>
+  <div><b>Protection in minutes</b>One small filter + <code>cf push</code> of the gateway</div>
+  <div><b>Scoped to one route / one signature</b>Tailor the rule to the exact threat, on exactly the path at risk</div>
+</div>
+
+<table class="cmp">
+  <tr><th></th><th>Patch the app</th><th>Traditional WAF</th><th class="ok">Gateway security facade</th></tr>
+  <tr><th>Speed</th><td class="bad">Slow: find fix, code, test, ship</td><td>Fast, but central change process</td><td class="win ok">Minutes: one filter, one push</td></tr>
+  <tr><th>Needs app code?</th><td class="bad">Yes, plus a rebuild and a redeploy</td><td>No</td><td class="win ok">No, app is a black box</td></tr>
+  <tr><th>Precision</th><td>Exact, in the code</td><td class="bad">Coarse, app-agnostic generic rules</td><td class="win ok">Per-service, per-route, per-signature</td></tr>
+</table>
+</section>
+
+</div></div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/highlight.js"></script>
+<script>Reveal.initialize({hash:true,width:1920,height:1080,margin:0.04,transition:'fade',plugins:[RevealHighlight]});</script>
+</body></html>

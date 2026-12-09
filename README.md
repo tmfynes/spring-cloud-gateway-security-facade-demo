@@ -1,0 +1,113 @@
+# Spring Cloud Gateway as a Security Facade (demo)
+
+Protect a live microservice **without touching it**. A Node.js `echo-server` stays completely untouched; a Spring Cloud Gateway app (`gateway-facade`) sits in front of it and a ~20-line custom filter (`RogueMessage`) returns `403` for any request body containing the literal string `rogue message`. Think of it as a **per-microservice WAF** added after the build, tailored to one threat signature on one route.
+
+## Architecture
+
+```
+ Client --HTTPS--> CF GoRouter --> gateway-facade (Spring Cloud Gateway, RogueMessage filter)
+                                        |  Path=/echo/** , StripPrefix=1
+                                        v  internal route + network policy (tcp/8080)
+                                   echo-server.apps.internal  (Node.js, no security logic)
+```
+
+| Piece | Path | What it is |
+|---|---|---|
+| Echo server | `echo-server/` | Dependency-free Node.js server echoing method, path, query, headers, body as JSON |
+| Gateway facade | `gateway-facade/` | Spring Boot 3.5 + Spring Cloud 2025.0 (Gateway Server WebFlux), `RogueMessageFilter`, tests |
+| Demo client | `demo-client/` | `demo.js` (Node 18+, global `fetch`) and optional `index.html` |
+| Slides | `slides/` | reveal.js deck (`index.html`, `slides.md`) and the one-pager (`architecture-one-pager.html/.md`) |
+
+The filter: [`gateway-facade/src/main/java/com/example/facade/RogueMessageFilter.java`](gateway-facade/src/main/java/com/example/facade/RogueMessageFilter.java). Route wiring: [`application.yml`](gateway-facade/src/main/resources/application.yml); a properties-format equivalent is in [`docs/application.properties.example`](docs/application.properties.example).
+
+```yaml
+spring.cloud.gateway.server.webflux.routes:
+  - id: echo
+    uri: ${ECHO_URI:http://echo-server.apps.internal:8080}
+    predicates: [ "Path=/echo/**" ]
+    filters:
+      - StripPrefix=1
+      - RogueMessage
+```
+
+> Note: with Spring Cloud 2025.0 the starter is `spring-cloud-starter-gateway-server-webflux` (the old `spring-cloud-starter-gateway` name is deprecated) and properties live under `spring.cloud.gateway.server.webflux`.
+
+## Prerequisites
+
+- CF CLI v8 and access to a Cloud Foundry / Tanzu foundation (VCF) with an org/space you can push to, `nodejs_buildpack` and a Java buildpack, and the `apps.internal` domain. Marketplace access is only needed for the optional Tanzu service path below.
+- Java 17+ and Maven (the gateway ships a Maven wrapper, `./mvnw`)
+- Node.js 18+
+
+## Deploy to Cloud Foundry
+
+```bash
+cf login -a https://api.<your-system-domain> --sso     # or -u/-p
+cf target -o <org> -s <space>
+
+# 1. Echo server (untouched backing app, internal route only)
+cd echo-server
+cf push                      # manifest.yml: echo-server, nodejs_buildpack, 128M, echo-server.apps.internal
+cd ..
+
+# 2. Gateway facade
+cd gateway-facade
+./mvnw -q clean package      # builds target/gateway-facade.jar (runs the tests)
+# edit manifest.yml: set the public route to a host on your apps domain
+cf push                      # manifest.yml: java buildpack, JRE 17, 1G, ECHO_URI env
+cd ..
+
+# 3. Allow gateway -> echo-server container-to-container traffic
+cf add-network-policy gateway-facade echo-server --port 8080 --protocol tcp
+
+# 4. Verify
+curl -s -X POST https://gateway-facade.<apps-domain>/echo/ -d 'hello'                 # 200, echoed JSON
+curl -s -i -X POST https://gateway-facade.<apps-domain>/echo/ -d 'a rogue message'    # 403 {"blocked": true, ...}
+```
+
+`manifest.yml` uses `java_buildpack_offline`; switch to `java_buildpack` if your foundation only has the online one. On CF the echo server's container port is 8080 (the platform sets `$PORT`), hence `ECHO_URI=http://echo-server.apps.internal:8080`.
+
+### Optional: Spring Cloud Gateway for VMware Tanzu
+
+On foundations with the Tanzu marketplace tile, `cf create-service p.gateway <plan> my-gateway` provisions a managed gateway where routes are supplied as config and custom filters can be packaged as an extension. That is the production-grade alternative; this repo keeps the self-contained `cf push` app as the primary path because it runs on any CF.
+
+## Demo runbook
+
+1. **Show the app naked**: `cf push` echo-server. Point out it has an internal route only, and the code contains no security logic.
+2. **Describe the zero-day**: pretend the payload `rogue message` exploits it; the fix will take days.
+3. **Show the filter** (`RogueMessageFilter.java`) and the one-line YAML (`- RogueMessage`).
+4. **Push the facade**: `./mvnw -q clean package && cf push`, then `cf add-network-policy ...`.
+5. **Run the client**: `GATEWAY_URL=https://gateway-facade.<apps-domain> node demo-client/demo.js` – expect `200` for the clean request and `403` for the rogue one (exit code 0).
+6. **Takeaway**: `git diff` on `echo-server/` is empty – protection added post-build, zero changes to the microservice.
+7. Slides: open `slides/index.html` (reveal.js from CDN); the one-pager is `slides/architecture-one-pager.html`.
+
+## Run locally
+
+```bash
+# terminal 1: echo server on 8081
+PORT=8081 node echo-server/server.js
+
+# terminal 2: gateway on 8080
+cd gateway-facade && ./mvnw -q clean package
+ECHO_URI=http://localhost:8081 java -jar target/gateway-facade.jar
+
+# terminal 3: demo client
+GATEWAY_URL=http://localhost:8080 node demo-client/demo.js
+```
+
+Tests only: `cd gateway-facade && ./mvnw -q verify` (WebTestClient: clean -> 200 with body intact, rogue -> 403 JSON, empty body -> forwarded).
+
+## Cleanup
+
+```bash
+cf delete gateway-facade -f -r
+cf delete echo-server -f -r
+cf remove-network-policy gateway-facade echo-server --port 8080 --protocol tcp   # if the apps still exist
+```
+
+## Caveats
+
+Literal string matching is a stop-gap that buys time, not a fix: still patch the app. Layer in a real WAF, rate limiting, request-size limits and mTLS for production.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

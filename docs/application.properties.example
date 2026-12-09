@@ -1,0 +1,7 @@
+# Equivalent of src/main/resources/application.yml, in properties form (Spring Cloud 2025.0 / Gateway 4.3 property prefix).
+server.port=${PORT:8080}
+spring.cloud.gateway.server.webflux.routes[0].id=echo
+spring.cloud.gateway.server.webflux.routes[0].uri=${ECHO_URI:http://echo-server.apps.internal:8080}
+spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/echo/**
+spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=1
+spring.cloud.gateway.server.webflux.routes[0].filters[1]=RogueMessage
