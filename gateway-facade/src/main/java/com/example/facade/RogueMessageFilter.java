@@ -1,6 +1,10 @@
 package com.example.facade;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.Arrays;
 import java.util.List;
 
@@ -8,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpStatus;
@@ -53,7 +58,27 @@ public class RogueMessageFilter extends AbstractGatewayFilterFactory<Object> {
         return blockedStrings.stream().anyMatch(body::contains);   // case-sensitive
     }
 
+    /** Original client IP: leftmost X-Forwarded-For entry, else the connection's remote address, else "unknown". */
+    private static String clientIp(ServerHttpRequest request) {
+        String forwarded = request.getHeaders().getFirst("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) return forwarded.split(",")[0].trim();
+        InetSocketAddress remote = request.getRemoteAddress();
+        if (remote == null) return "unknown";
+        InetAddress address = remote.getAddress();
+        return address != null ? address.getHostAddress() : remote.getHostString();
+    }
+
+    /** Path as the client sent it (before StripPrefix), e.g. /echo/ping. */
+    private static String originalPath(ServerWebExchange exchange) {
+        Set<URI> originals = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ORIGINAL_REQUEST_URL_ATTR);
+        if (originals != null && !originals.isEmpty()) return originals.iterator().next().getRawPath();
+        return exchange.getRequest().getPath().value();
+    }
+
     private Mono<Void> block(ServerWebExchange exchange) {
+        // path and client IP only; never the body or the matched string
+        log.info("Blocked request to {} from {} — blocked content detected",
+            originalPath(exchange), clientIp(exchange.getRequest()));
         exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
         var body = exchange.getResponse().bufferFactory().wrap(BLOCKED.getBytes(StandardCharsets.UTF_8));
