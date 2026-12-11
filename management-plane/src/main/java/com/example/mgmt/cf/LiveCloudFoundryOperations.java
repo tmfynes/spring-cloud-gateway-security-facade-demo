@@ -25,6 +25,7 @@ import com.example.mgmt.model.GatewayStatus;
 import com.example.mgmt.model.PolicyView;
 import com.example.mgmt.model.RouteView;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpClient;
 
@@ -43,6 +44,7 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
     private final CfProperties props;
     private final RestClient capi;
     private final UaaTokenService tokens;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     private volatile String spaceGuid;
 
@@ -75,16 +77,28 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
 
     private String auth() { return "Bearer " + tokens.token(); }
 
+    /**
+     * TAS networking v1 returns JSON with Content-Type text/plain;charset=utf-8.
+     * RestClient will not bind that to JsonNode. Never log raw — env docs have secrets.
+     */
+    private JsonNode asJson(String raw) {
+        try {
+            return mapper.readTree(raw == null || raw.isBlank() ? "{}" : raw);
+        } catch (Exception e) {
+            throw new IllegalStateException("CAPI response was not JSON");
+        }
+    }
+
     private synchronized String spaceGuid() {
         if (spaceGuid != null) return spaceGuid;
-        JsonNode orgs = capi.get().uri(uri -> uri.path("/v3/organizations").queryParam("names", props.getOrg()).build())
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+        JsonNode orgs = asJson(capi.get().uri(uri -> uri.path("/v3/organizations").queryParam("names", props.getOrg()).build())
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
         String orgGuid = orgs.path("resources").path(0).path("guid").asText(null);
         if (orgGuid == null) throw new IllegalStateException("org not found: " + props.getOrg());
 
-        JsonNode spaces = capi.get().uri(uri -> uri.path("/v3/spaces")
+        JsonNode spaces = asJson(capi.get().uri(uri -> uri.path("/v3/spaces")
                 .queryParam("names", props.getSpace()).queryParam("organization_guids", orgGuid).build())
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
         String guid = spaces.path("resources").path(0).path("guid").asText(null);
         if (guid == null) throw new IllegalStateException("space not found: " + props.getSpace());
         spaceGuid = guid;
@@ -92,9 +106,9 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
     }
 
     private JsonNode getApps() {
-        return capi.get().uri(uri -> uri.path("/v3/apps")
+        return asJson(capi.get().uri(uri -> uri.path("/v3/apps")
                 .queryParam("space_guids", spaceGuid()).queryParam("per_page", 100).build())
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
     }
 
     private Optional<CapiJson.AppRef> findApp(String name) {
@@ -103,16 +117,16 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
 
     private Map<String, String> getTrackedEnv(String guid) {
         // never log or return the raw document: only the named keys are extracted
-        JsonNode env = capi.get().uri("/v3/apps/{guid}/env", guid)
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+        JsonNode env = asJson(capi.get().uri("/v3/apps/{guid}/env", guid)
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
         return CapiJson.parseEnv(env, TRACKED_ENV_KEYS);
     }
 
     private List<RouteView> getRoutes(String appGuid) {
-        JsonNode routes = capi.get().uri("/v3/apps/{guid}/routes", appGuid)
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
-        JsonNode domains = capi.get().uri("/v3/domains").header(HttpHeaders.AUTHORIZATION, auth())
-            .retrieve().body(JsonNode.class);
+        JsonNode routes = asJson(capi.get().uri("/v3/apps/{guid}/routes", appGuid)
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
+        JsonNode domains = asJson(capi.get().uri("/v3/domains").header(HttpHeaders.AUTHORIZATION, auth())
+            .retrieve().body(String.class));
         return CapiJson.parseRoutes(routes, domains);
     }
 
@@ -157,8 +171,8 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
     }
 
     private List<PolicyView> listPolicyViews() {
-        JsonNode body = capi.get().uri("/networking/v1/external/policies")
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+        JsonNode body = asJson(capi.get().uri("/networking/v1/external/policies")
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
         Map<String, String> nameByGuid = new LinkedHashMap<>();
         for (CapiJson.AppRef app : CapiJson.parseApps(getApps())) nameByGuid.put(app.guid(), app.name());
         List<PolicyView> result = new ArrayList<>();
@@ -270,8 +284,8 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
         boolean exists = getRoutes(appGuid).stream().anyMatch(r -> r.internal() && r.host().equals(appName));
         if (exists) return;
 
-        JsonNode domains = capi.get().uri("/v3/domains").header(HttpHeaders.AUTHORIZATION, auth())
-            .retrieve().body(JsonNode.class);
+        JsonNode domains = asJson(capi.get().uri("/v3/domains").header(HttpHeaders.AUTHORIZATION, auth())
+            .retrieve().body(String.class));
         String domainGuid = null;
         for (JsonNode d : domains.path("resources")) {
             if (APPS_INTERNAL_DOMAIN.equals(d.path("name").asText())) { domainGuid = d.path("guid").asText(); break; }
@@ -283,8 +297,8 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
             "relationships", Map.of(
                 "domain", Map.of("data", Map.of("guid", domainGuid)),
                 "space", Map.of("data", Map.of("guid", spaceGuid()))));
-        JsonNode created = capi.post().uri("/v3/routes").header(HttpHeaders.AUTHORIZATION, auth())
-            .body(routeReq).retrieve().body(JsonNode.class);
+        JsonNode created = asJson(capi.post().uri("/v3/routes").header(HttpHeaders.AUTHORIZATION, auth())
+            .body(routeReq).retrieve().body(String.class));
         String routeGuid = created.path("guid").asText();
         addDestination(routeGuid, appGuid);
     }
@@ -296,8 +310,8 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
     }
 
     private void removeDestination(String routeGuid, String appGuid) {
-        JsonNode route = capi.get().uri("/v3/routes/{guid}", routeGuid)
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+        JsonNode route = asJson(capi.get().uri("/v3/routes/{guid}", routeGuid)
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
         for (JsonNode dest : route.path("destinations")) {
             if (appGuid.equals(dest.path("app").path("guid").asText())) {
                 String destGuid = dest.path("guid").asText();
@@ -308,8 +322,8 @@ public class LiveCloudFoundryOperations implements CloudFoundryOperations {
     }
 
     private boolean ensurePolicy(String sourceGuid, String destGuid, int port) {
-        JsonNode existing = capi.get().uri("/networking/v1/external/policies")
-            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(JsonNode.class);
+        JsonNode existing = asJson(capi.get().uri("/networking/v1/external/policies")
+            .header(HttpHeaders.AUTHORIZATION, auth()).retrieve().body(String.class));
         boolean present = false;
         for (CapiJson.PolicyRef p : CapiJson.parsePolicies(existing)) {
             if (p.sourceId().equals(sourceGuid) && p.destinationId().equals(destGuid) && p.port() == port) present = true;
