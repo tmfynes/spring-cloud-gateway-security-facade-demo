@@ -1,0 +1,6 @@
+# Activate with SPRING_PROFILES_ACTIVE=mock to run locally with no CF foundation reachable.
+# Equivalent to setting MGMT_CF_MODE=mock; this profile just makes that the explicit, no-env-vars-needed default.
+mgmt:
+  cf:
+    mode: mock
+  admin-token: ${MGMT_ADMIN_TOKEN:mock-admin-token}

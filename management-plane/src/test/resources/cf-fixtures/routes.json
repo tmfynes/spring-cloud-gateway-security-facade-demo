@@ -1,0 +1,18 @@
+{
+  "resources": [
+    {
+      "guid": "route-public-guid",
+      "host": "gateway-facade",
+      "relationships": {
+        "domain": { "data": { "guid": "domain-public-guid" } }
+      }
+    },
+    {
+      "guid": "route-internal-guid",
+      "host": "echo-server",
+      "relationships": {
+        "domain": { "data": { "guid": "domain-internal-guid" } }
+      }
+    }
+  ]
+}

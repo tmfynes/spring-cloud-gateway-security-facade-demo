@@ -1,0 +1,15 @@
+{
+  "pagination": { "total_results": 2, "total_pages": 1 },
+  "resources": [
+    {
+      "guid": "echo-server-guid",
+      "name": "echo-server",
+      "state": "STARTED"
+    },
+    {
+      "guid": "gateway-facade-guid",
+      "name": "gateway-facade",
+      "state": "STARTED"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Management Plane</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <h1>Management Plane</h1>
+  <span id="modeBadge" class="badge">-</span>
+  <button id="logoutBtn" title="Clear admin token">Clear token</button>
+</header>
+
+<div id="tokenGate" class="gate">
+  <div class="gate-box">
+    <h2>Admin token required</h2>
+    <p>Enter the shared admin token (<code>MGMT_ADMIN_TOKEN</code>). In mock mode, the default is <code>mock-admin-token</code>.</p>
+    <input id="tokenInput" type="password" placeholder="admin token" autocomplete="off">
+    <button id="tokenSubmit">Continue</button>
+    <p id="tokenError" class="error"></p>
+  </div>
+</div>
+
+<main id="app" hidden>
+
+  <section id="dashboard">
+    <h2>Dashboard</h2>
+    <div class="cards">
+      <div class="card" id="echoCard">
+        <h3>echo-server</h3>
+        <div class="kv">
+          <span>State</span><span class="pill" data-field="state">-</span>
+          <span>Protection</span><span data-field="protection">-</span>
+          <span>Public routes</span><span data-field="publicRoutes">-</span>
+          <span>Internal routes</span><span data-field="internalRoutes">-</span>
+        </div>
+      </div>
+      <div class="card" id="gatewayCard">
+        <h3>gateway-facade</h3>
+        <div class="kv">
+          <span>State</span><span class="pill" data-field="state">-</span>
+          <span>Health</span><span data-field="health">-</span>
+          <span>Public routes</span><span data-field="publicRoutes">-</span>
+          <span>Backend URI</span><span data-field="backendUri">-</span>
+          <span>Path / Strip</span><span data-field="pathStrip">-</span>
+          <span>Blocked strings</span><span data-field="blockedStrings" class="chips">-</span>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div><strong>Policies:</strong> <span id="policies">-</span></div>
+      <div><strong>Cutover:</strong> <span id="cutover">-</span></div>
+    </div>
+  </section>
+
+  <section id="inject">
+    <h2>Inject rule</h2>
+    <form id="injectForm">
+      <label>Target app
+        <select id="targetApp"></select>
+      </label>
+      <label>Gateway app
+        <input id="gatewayApp" value="gateway-facade">
+      </label>
+      <label>Request string(s) to block (comma-separated)
+        <input id="blockedStrings" placeholder="rogue message, drop table">
+      </label>
+      <label class="checkbox"><input type="checkbox" id="catchAll"> Catch-all (transparent front, strip 0)</label>
+      <button type="submit">Set rule + inject</button>
+    </form>
+  </section>
+
+  <section id="cutoverSection">
+    <h2>Deploy + Cutover</h2>
+    <p>Move the target app's public hostname onto the gateway. Confirm before proceeding.</p>
+    <button id="cutoverBtn" class="primary">Cutover</button>
+    <button id="bypassBtn">Bypass / rollback</button>
+  </section>
+
+  <section id="events">
+    <h2>Events</h2>
+    <ul id="eventList"></ul>
+  </section>
+
+</main>
+
+<script src="js/app.js"></script>
+</body>
+</html>

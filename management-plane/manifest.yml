@@ -1,0 +1,23 @@
+---
+applications:
+  - name: management-plane
+    path: target/management-plane.jar
+    memory: 1G
+    disk_quota: 1G
+    instances: 1
+    buildpacks:
+      - java_buildpack_offline   # use java_buildpack if your foundation has the online buildpack
+    env:
+      JBP_CONFIG_OPEN_JDK_JRE: '{ jre: { version: 17.+ } }'
+      JBP_CONFIG_SPRING_AUTO_RECONFIGURATION: '{ enabled: false }'
+      MGMT_CF_MODE: live
+      CF_API: https://api.homelab1.fynesy.com
+      CF_LOGIN: https://login.homelab1.fynesy.com
+      CF_ORG: hermes
+      CF_SPACE: hermes
+      MGMT_CF_SKIP_SSL_VALIDATION: "true"   # homelab uses a private/self-signed CA; CF_SKIP_SSL_VALIDATION also accepted
+      # MGMT_ADMIN_TOKEN, CF_USERNAME, CF_PASSWORD: cf set-env or UPS cf-api — never here
+    health-check-type: http
+    health-check-http-endpoint: /actuator/health
+    routes:
+      - route: management-plane.homelab1.fynesy.com

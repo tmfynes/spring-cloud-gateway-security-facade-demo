@@ -1,9 +1,9 @@
 # Equivalent of src/main/resources/application.yml, in properties form (Spring Cloud 2025.0 / Gateway 4.3 property prefix).
 server.port=${PORT:8080}
 spring.cloud.gateway.server.webflux.routes[0].id=echo
-spring.cloud.gateway.server.webflux.routes[0].uri=${ECHO_URI:http://echo-server.apps.internal:8080}
-spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/echo/**
-spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=1
+spring.cloud.gateway.server.webflux.routes[0].uri=${facade.backend-uri}
+spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=${facade.path}
+spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=${facade.strip-prefix}
 spring.cloud.gateway.server.webflux.routes[0].filters[1]=RogueMessage
 
 # Actuator: expose only health (+info); probes enabled; no details
@@ -13,3 +13,12 @@ management.endpoint.health.show-details=never
 
 # Blocked strings (comma-separated env var BLOCKED_STRINGS; default "rogue message")
 facade.blocked-strings=${BLOCKED_STRINGS:rogue message}
+
+# Backend URI: BACKEND_URI is the generic alias, falls back to ECHO_URI, then the compose-time default
+facade.backend-uri=${BACKEND_URI:${ECHO_URI:http://echo-server.apps.internal:8080}}
+
+# Path predicate: default /echo/**; use /** for a transparent catch-all front of a target app
+facade.path=${GATEWAY_PATH:/echo/**}
+
+# StripPrefix parts: default 1; use 0 for a transparent catch-all (no prefix stripped)
+facade.strip-prefix=${GATEWAY_STRIP_PREFIX:1}

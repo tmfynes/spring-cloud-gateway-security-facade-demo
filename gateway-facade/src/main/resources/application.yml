@@ -1,5 +1,8 @@
 facade:
   blocked-strings: ${BLOCKED_STRINGS:rogue message}   # comma-separated; missing -> "rogue message"; empty -> block nothing
+  backend-uri: ${BACKEND_URI:${ECHO_URI:http://echo-server.apps.internal:8080}}   # BACKEND_URI is the generic alias; ECHO_URI kept for backwards compatibility
+  path: ${GATEWAY_PATH:/echo/**}              # Path predicate; /** for a transparent catch-all front
+  strip-prefix: ${GATEWAY_STRIP_PREFIX:1}     # StripPrefix parts; 0 = transparent (catch-all)
 
 server:
   port: ${PORT:8080}
@@ -13,11 +16,11 @@ spring:
         webflux:
           routes:
             - id: echo
-              uri: ${ECHO_URI:http://echo-server.apps.internal:8080}
+              uri: ${facade.backend-uri}
               predicates:
-                - Path=/echo/**
+                - Path=${facade.path}
               filters:
-                - StripPrefix=1
+                - StripPrefix=${facade.strip-prefix}
                 - RogueMessage      # <- the custom filter: the whole "WAF rule" is this one line
 
 management:

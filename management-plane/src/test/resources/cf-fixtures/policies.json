@@ -1,0 +1,13 @@
+{
+  "total_policies": 1,
+  "policies": [
+    {
+      "source": { "id": "gateway-facade-guid" },
+      "destination": {
+        "id": "echo-server-guid",
+        "protocol": "tcp",
+        "ports": { "start": 8080, "end": 8080 }
+      }
+    }
+  ]
+}

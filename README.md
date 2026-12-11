@@ -16,6 +16,7 @@ Protect a live microservice **without touching it**. A Node.js `echo-server` sta
 | Echo server | `echo-server/` | Dependency-free Node.js server echoing method, path, query, headers, body as JSON |
 | Gateway facade | `gateway-facade/` | Spring Boot 3.5 + Spring Cloud 2025.0 (Gateway Server WebFlux), `RogueMessageFilter`, tests |
 | Demo client | `demo-client/` | `demo.js` (Node 18+, global `fetch`) and optional `index.html` |
+| Management plane | `management-plane/` | Spring Boot 3.5 admin app + SPA: dashboard, rule injection, deploy/cutover, bypass — see [Management Plane](#management-plane) below |
 | Slides | `slides/` | reveal.js deck (`index.html`, `slides.md`) and the one-pager (`architecture-one-pager.html/.md`) |
 
 The filter: [`gateway-facade/src/main/java/com/example/facade/RogueMessageFilter.java`](gateway-facade/src/main/java/com/example/facade/RogueMessageFilter.java). Route wiring: [`application.yml`](gateway-facade/src/main/resources/application.yml); a properties-format equivalent is in [`docs/application.properties.example`](docs/application.properties.example).
@@ -149,3 +150,52 @@ Matching is a case-sensitive `contains` on the request body. At startup the filt
 All four are in `gateway-facade/manifest.yml`. Vars set with `cf set-env` and not listed in the manifest are also kept by a later `cf push`.
 
 The echo-server logs every incoming POST body to stdout (`Received POST: ...`), so `cf logs echo-server --recent` shows requests forwarded by the gateway.
+
+## Management Plane
+
+`management-plane/` is a small Spring Boot 3.5 (Java 17, MVC) admin app with a static single-page UI. It lets an authenticated admin see `echo-server` + `gateway-facade` live (state, routes, blocked-string rule, C2C policy), inject a new blocked-string rule, deploy/cut over a target app behind the gateway, and bypass/rollback — all without touching the demo apps' source. Full design: [`docs/MANAGEMENT_PLANE_DESIGN.md`](docs/MANAGEMENT_PLANE_DESIGN.md).
+
+It talks to CF through one interface, `CloudFoundryOperations`, with two implementations: `MockCloudFoundryOperations` (an in-memory fixture — `echo-server`, `gateway-facade`, `sample-api`) and `LiveCloudFoundryOperations` (CAPI v3 + UAA + the networking v1 policies API). Every `/api/**` call except `/api/health` requires the shared admin token (`Authorization: Bearer <token>`, `X-Admin-Token: <token>`, or HTTP Basic password); `/api/health` and `/actuator/health` are unauthenticated. No CF password, UAA token, or raw `/v3/apps/:guid/env` document is ever logged or returned by the API.
+
+### Run locally against the mock (no CF needed)
+
+```bash
+cd management-plane
+./mvnw -q clean package
+SPRING_PROFILES_ACTIVE=mock java -jar target/management-plane.jar
+# equivalently: MGMT_CF_MODE=mock MGMT_ADMIN_TOKEN=mock-admin-token java -jar target/management-plane.jar
+# open http://localhost:8080 — token: mock-admin-token
+```
+
+The mock seeds `echo-server` (internal route only), `gateway-facade` (public route, `BLOCKED_STRINGS=rogue message,drop table`), and `sample-api` (public route, for the cutover demo). Inject, set-rule, cutover and bypass all mutate this in-memory fixture, so the full flow can be walked with CF down.
+
+### Tests
+
+```bash
+cd management-plane && ./mvnw -q clean verify
+```
+
+Covers: admin-token enforcement (missing/wrong/correct token, unauthenticated health endpoints), the full mock inject → cutover → bypass flow driven over real HTTP, the dashboard DTO shape, and CAPI/networking-v1 JSON parsing against fixtures in `src/test/resources/cf-fixtures/` (no network calls; fixtures never contain real secrets).
+
+### Deploy to Cloud Foundry
+
+```bash
+cd management-plane
+./mvnw -q clean verify
+cf push                                          # manifest.yml: java_buildpack_offline, JRE 17, 1G, route management-plane.homelab1.fynesy.com
+cf set-env management-plane MGMT_ADMIN_TOKEN '<runtime-only token>'
+cf set-env management-plane CF_USERNAME '<cf-user>'
+cf set-env management-plane CF_PASSWORD '<cf-password>'   # or bind a UPS named cf-api instead of set-env
+cf restage management-plane                      # only this app
+```
+
+`manifest.yml` ships `MGMT_CF_MODE=live`, `CF_API`/`CF_LOGIN`/`CF_ORG`/`CF_SPACE`, and `MGMT_CF_SKIP_SSL_VALIDATION=true` (this homelab's CA is self-signed; `CF_SKIP_SSL_VALIDATION` is also accepted). `MGMT_ADMIN_TOKEN`, `CF_USERNAME`, `CF_PASSWORD` are **never** in the manifest — set them at runtime via `cf set-env` or a bound `cf-api` user-provided service.
+
+### Live demo runbook
+
+1. Open `https://management-plane.homelab1.fynesy.com`, enter the admin token.
+2. Dashboard: `echo-server` is internal-only, `gateway-facade` is public, the `tcp/8080` policy is present, blocked strings are visible.
+3. Inject a new request string in the **Inject rule** panel → sets `BLOCKED_STRINGS` on the gateway and restarts it (the existing `/echo/**` demo keeps working).
+4. **Deploy + Cutover**: pick a target app with a public route (e.g. a second demo app), confirm, and watch its public hostname move onto the gateway.
+5. **Bypass / rollback**: one click restores the target's public hostname.
+6. Do not delete `echo-server` or `gateway-facade` — the management plane only maps/unmaps routes and sets env, it never issues `cf delete`.

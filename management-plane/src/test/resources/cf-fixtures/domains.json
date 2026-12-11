@@ -1,0 +1,14 @@
+{
+  "resources": [
+    {
+      "guid": "domain-public-guid",
+      "name": "homelab1.fynesy.com",
+      "internal": false
+    },
+    {
+      "guid": "domain-internal-guid",
+      "name": "apps.internal",
+      "internal": true
+    }
+  ]
+}
